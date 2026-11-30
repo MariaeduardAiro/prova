@@ -5,8 +5,8 @@ import math
 # Mantem as mesmas opcoes, dados e arquivos do programa original.
 
 # Formata o nome e o preco para exibir na tela.
-def formatar_item(nome, preco):
-    return f"{nome}.......... R$ {preco:.2f}"
+def formatar_item(nome, preco, quantidade):
+    return f"{nome}.......... R$ {preco:.2f} | Estoque: {quantidade}"
 
 # Procura um produto pelo nome, sem diferenciar maiusculas/minusculas.
 def procurar_item(produtos, nome):
@@ -17,6 +17,18 @@ def procurar_item(produtos, nome):
     return None
 
 # Converte o preco e verifica se e um numero permitido.
+def ler_quantidade(mensagem):
+    """Solicita uma quantidade inteira igual ou maior que zero."""
+    try:
+        quantidade = int(input(mensagem))
+        if quantidade < 0:
+            raise ValueError
+        return quantidade
+    except ValueError:
+        print("Quantidade invalida. Digite um numero inteiro igual ou maior que zero.")
+        return None
+
+# Valida o preco informado pelo usuario.
 def validar_valor(texto):
     try:
         valor = float(texto)
@@ -50,7 +62,7 @@ def carregar_produtos():
     try:
         with open("produtos.csv", "r", newline="", encoding="utf-8") as arquivo:
             leitor = csv.reader(arquivo)
-            return [(linha[0], float(linha[1])) for linha in leitor if linha]
+            return [(linha[0], float(linha[1]), int(linha[2]) if len(linha) > 2 else 0) for linha in leitor if linha]
     except FileNotFoundError:
         return None
 
@@ -70,8 +82,12 @@ def cadastrar_produto(produtos):
         if preco is None or preco <= 0:
             print("Preco invalido. Digite um valor maior que zero.")
 
+    quantidade = ler_quantidade("Quantidade inicial em estoque: ")
+    if quantidade is None:
+        return
+
     # O produto entra no inicio da lista, como no programa original.
-    produtos.insert(0, (nome, preco))
+    produtos.insert(0, (nome, preco, quantidade))
     salvar_produtos(produtos)
     print("Produto cadastrado com sucesso!")
     print(f"Total de produtos: {len(produtos)}")
@@ -83,7 +99,7 @@ def consultar_produto(produtos):
     if item is None:
         print("Produto nao encontrado.")
         return
-    print("Produto encontrado:", formatar_item(item[0], item[1]))
+    print("Produto encontrado:", formatar_item(item[0], item[1], item[2]))
 
 # Apaga da lista o produto selecionado.
 def remover_produto(produtos):
@@ -119,7 +135,11 @@ def alterar_produto(produtos):
         return
 
     indice = produtos.index(antigo)
-    produtos[indice] = (novo_nome, novo_preco)
+    nova_quantidade = ler_quantidade("Nova quantidade em estoque: ")
+    if nova_quantidade is None:
+        return
+
+    produtos[indice] = (novo_nome, novo_preco, nova_quantidade)
     salvar_produtos(produtos)
     print("Produto alterado com sucesso!")
 
@@ -132,7 +152,7 @@ def listar_produtos(produtos):
 
     produtos.sort(key=lambda item: item[0].casefold())
     for numero, item in enumerate(produtos, start=1):
-        print(f"{numero}. {formatar_item(item[0], item[1])}")
+        print(f"{numero}. {formatar_item(item[0], item[1], item[2])}")
     print(f"Total de produtos: {len(produtos)}")
 
 # Historico inicial usado quando o arquivo de vendas ainda nao existe.
@@ -181,13 +201,20 @@ def registrar_venda(produtos, vendas):
         print("Quantidade invalida. Digite um numero inteiro positivo.")
         return
 
+    if quantidade > item[2]:
+        print(f"Estoque insuficiente. Disponivel: {item[2]} unidade(s).")
+        return
+
     data = input("Digite a data da venda: ").strip()
     vendas.append([item[0], quantidade, data])
+    indice = produtos.index(item)
+    produtos[indice] = (item[0], item[1], item[2] - quantidade)
+    salvar_produtos(produtos)
     salvar_vendas(vendas)
     print("Venda registrada com sucesso!")
 
 # Lista as vendas e permite escolher qual sera cancelada.
-def cancelar_venda(vendas):
+def cancelar_venda(produtos, vendas):
     if not vendas:
         print("Nao ha vendas para cancelar.")
         return
@@ -206,6 +233,11 @@ def cancelar_venda(vendas):
         return
 
     apagada = vendas.pop(escolha - 1)
+    item = procurar_item(produtos, apagada[0])
+    if item is not None:
+        indice = produtos.index(item)
+        produtos[indice] = (item[0], item[1], item[2] + apagada[1])
+        salvar_produtos(produtos)
     salvar_vendas(vendas)
     print(f"Venda de '{apagada[0]}' cancelada.")
 
@@ -299,7 +331,7 @@ while rodando:
     elif opcao == "8":
         registrar_venda(produtos, vendas)
     elif opcao == "9":
-        cancelar_venda(vendas)
+        cancelar_venda(produtos, vendas)
     elif opcao == "10":
         rodando = False
     else:
